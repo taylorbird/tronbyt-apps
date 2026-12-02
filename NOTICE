@@ -1,6 +1,6 @@
 tbird-calendar
 
-The iCalendar parser in tbird_calendar.star is adapted from the "Next Event" app in
+The iCalendar parser in apps/tbird_calendar/tbird_calendar.star is adapted from the "Next Event" app in
 https://github.com/tronbyt/apps (apps/nextevent/next_event.star), licensed
 under the Apache License, Version 2.0:
 https://www.apache.org/licenses/LICENSE-2.0

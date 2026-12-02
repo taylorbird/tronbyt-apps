@@ -17,7 +17,7 @@ RUN set -eux; \
     pixlet version
 
 WORKDIR /app
-COPY tbird_calendar.star ./tbird_calendar.star
+COPY apps/tbird_calendar/tbird_calendar.star ./tbird_calendar.star
 COPY docker/companion.sh ./companion.sh
 
 # Fail the build, not the deploy: the parser self-test, a normal render, and an

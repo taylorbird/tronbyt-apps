@@ -18,10 +18,25 @@ An amber pixel in the top-right corner means one of the calendars failed to load
 
 ## Two ways to run it
 
-**A. Web UI only (simplest, alerts only during rotation).** Upload
-`tbird_calendar.star` as a custom app in the Tronbyt web UI and fill in the
-calendar URLs. Heads-up/urgent views show whenever the app's turn comes up
-in the rotation.
+**A. Web UI app (alerts only during rotation).** Add the app in the Tronbyt
+web UI and fill in the calendar URLs. Heads-up/urgent views show whenever
+the app's turn comes up in the rotation. Two ways to get it there:
+
+- **Custom apps repo (updates itself).** This repo follows the layout
+  tronbyt-server scans: `apps/<id>/` holding one `.star`, `manifest.yaml`,
+  and a `<star-name>.webp` preview.
+  1. The repo is private, so the server needs a GitHub token that can read
+     it. Create a fine-grained token (GitHub → Settings → Developer settings
+     → Fine-grained tokens) scoped to **only this repository** with
+     **Contents: Read-only**, set it as `GITHUB_TOKEN` on the tronbyt-server
+     container, and restart the container.
+  2. Web UI → your user settings → **custom apps repository URL**:
+     `https://github.com/taylorbird/tbird-calendar.git`
+  3. The app appears in the app list as **tbird-calendar**. Pushes to `main`
+     reach the server when the repo is refreshed (re-save the URL, or set
+     `CUSTOM_APPS_AUTO_REFRESH=true` on the server for every 12 h).
+- **One-off upload.** Upload `apps/tbird_calendar/tbird_calendar.star` in
+  the web UI. Re-upload after every change.
 
 **B. Companion container (recommended: real interrupts).** A tiny container
 on the same box as tronbyt-server (`docker/`) downloads the feeds every
@@ -51,10 +66,10 @@ you don't own may only have a public address, or none at all.
 ## Development
 
 ```
-pixlet render tbird_calendar.star dev_mock=agenda --format gif --magnify 8 -o previews/agenda.gif
-pixlet render tbird_calendar.star self_test=true dev_mock=agenda -o /tmp/x.webp   # parser asserts
-pixlet render tbird_calendar.star dev_mock=urgent mode=alert -o /tmp/a.webp       # 0 bytes = no alert
-pixlet serve tbird_calendar.star                                                  # live config UI
+pixlet render apps/tbird_calendar/tbird_calendar.star dev_mock=agenda --format gif --magnify 8 -o previews/agenda.gif
+pixlet render apps/tbird_calendar/tbird_calendar.star self_test=true dev_mock=agenda -o /tmp/x.webp   # parser asserts
+pixlet render apps/tbird_calendar/tbird_calendar.star dev_mock=urgent mode=alert -o /tmp/a.webp       # 0 bytes = no alert
+pixlet serve apps/tbird_calendar/tbird_calendar.star                                                # live config UI
 ```
 
 `dev_mock` presets: `agenda`, `allday`, `headsup`, `urgent`, `now`, `empty`.
