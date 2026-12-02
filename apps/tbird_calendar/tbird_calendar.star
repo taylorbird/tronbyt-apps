@@ -42,7 +42,6 @@ RED = "#ff3030"
 FONT = "tom-thumb"  # monospace: 4px advance, 6px tall
 BIG = "tb-8"
 
-AGENDA_ROWS = 4
 TIME_W = 19  # "12:30" in tom-thumb
 TITLE_X = TIME_W + 2
 TITLE_W = 64 - TITLE_X
@@ -87,7 +86,7 @@ def main(config):
         return render_alert(alert, now, tz, settings, failed > 0, push = False)
     if not events and settings["hide_when_idle"]:
         return []
-    return render_agenda(events, now, tz, settings, failed > 0)
+    return render_home(events, now, tz, settings, failed > 0)
 
 def get_timezone(config):
     tz = config.get("$tz")
@@ -110,6 +109,7 @@ def read_settings(config):
         "hide_when_idle": config.bool("hide_when_idle", False),
         "clock": "15:04" if config.bool("use_24h", False) else "3:04",
         "mode": config.str("mode", "display"),
+        "layout": config.str("layout", "both"),
     }
 
 def day_start(now, tz, days_from_today):
@@ -238,99 +238,189 @@ def render_message(line1, line2, color):
         ),
     )
 
-def time_label(e, now, tz, clock):
-    if e["all_day"]:
-        return "all"
-    if e["start"] <= now.unix:
-        return "now"
-    return local(e["start"], tz).format(clock)
+ICON_RED = "#e5484d"
+ICON_PAPER = "#eeeeee"
+ICON_INK = "#222222"
+RING = "#9a9a9a"
+GREEN = "#22c55e"
 
-def day_label(day, now, tz):
+# Each view is held this many 100 ms frames when the app alternates views:
+# two views x 7.5 s fill a 15 s turn in the rotation.
+HOLD_FRAMES = 75
+
+def calendar_icon(day):
+    """A 12x13 page-a-day calendar: binder rings, red header, today's date on the page."""
+    return render.Stack(children = [
+        render.Column(children = [
+            render.Box(width = 12, height = 1),
+            render.Box(width = 12, height = 3, color = ICON_RED),
+            render.Box(
+                width = 12,
+                height = 9,
+                color = ICON_PAPER,
+                child = render.Padding(pad = (0, 1, 0, 0), child = render.Text(str(day), font = FONT, color = ICON_INK)),
+            ),
+        ]),
+        render.Padding(pad = (3, 0, 0, 0), child = render.Box(width = 1, height = 2, color = RING)),
+        render.Padding(pad = (8, 0, 0, 0), child = render.Box(width = 1, height = 2, color = RING)),
+    ])
+
+def mini_icon():
+    """A 7x7 calendar glyph for the list view's header."""
+    return render.Column(children = [
+        render.Box(width = 7, height = 2, color = ICON_RED),
+        render.Box(width = 7, height = 5, color = ICON_PAPER),
+    ])
+
+def header(now, line2, line2_color):
+    """Icon with today's date, the weekday, and a status line."""
+    return render.Row(children = [
+        render.Padding(pad = (1, 1, 0, 0), child = calendar_icon(now.day)),
+        render.Box(width = 3, height = 1),
+        render.Padding(
+            pad = (0, 2, 0, 0),
+            child = render.Column(children = [
+                render.Text(now.format("Monday").upper(), font = FONT, color = WHITE),
+                render.Box(height = 1),
+                render.Text(line2, font = FONT, color = line2_color),
+            ]),
+        ),
+    ])
+
+def until_text(seconds):
+    minutes = (seconds + 59) // 60
+    if minutes < 60:
+        return "IN %d MIN" % minutes
+    hours = minutes // 60
+    rest = minutes % 60
+    return ("IN %dH %dM" % (hours, rest)) if rest else ("IN %dH" % hours)
+
+def is_today(e, now, tz):
+    return local(max(e["start"], now.unix), tz).format("2006-01-02") == now.format("2006-01-02")
+
+def view_next_up(e, more_today, now, tz, clock):
+    started = e["start"] <= now.unix
+    if started:
+        left, right = "NOW", "ENDS " + local(e["end"], tz).format(clock)
+    else:
+        left, right = local(e["start"], tz).format(clock), until_text(e["start"] - now.unix)
+    if more_today > 0:
+        status = "%d MORE TODAY" % more_today
+    else:
+        status = "LAST ONE TODAY"
+    return render.Column(children = [
+        header(now, status, GRAY),
+        render.Box(height = 2),
+        render.Row(children = [
+            render.Box(width = 1, height = 15),
+            render.Box(width = 2, height = 15, color = e["color"]),
+            render.Box(width = 3, height = 15),
+            render.Column(children = [
+                render.Marquee(
+                    width = 57,
+                    offset_start = 0,
+                    offset_end = 0,
+                    child = render.Text(clean(e["title"]), font = BIG, color = WHITE),
+                ),
+                render.Box(height = 1),
+                render.Row(
+                    expanded = True,
+                    main_align = "space_between",
+                    children = [
+                        render.Text(left, font = FONT, color = WHITE),
+                        render.Padding(pad = (0, 0, 1, 0), child = render.Text(right, font = FONT, color = e["color"])),
+                    ],
+                ),
+            ]),
+        ]),
+    ])
+
+def view_done(next_event, now, tz, clock):
+    if next_event == None:
+        hint, hint_color = "NOTHING AHEAD", GRAY
+    else:
+        t = local(next_event["start"], tz)
+        tomorrow = local(day_start(now, tz, 1), tz).format("2006-01-02")
+        day = "TMRW" if t.format("2006-01-02") == tomorrow else t.format("Mon").upper()
+        when = day if next_event["all_day"] else day + " " + t.format(clock)
+        hint, hint_color = "NEXT " + when, next_event["color"]
+    return render.Column(children = [
+        header(now, now.format("January").upper(), GRAY),
+        render.Box(height = 2),
+        render.Padding(pad = (3, 0, 0, 0), child = render.Text("All done!", font = BIG, color = GREEN)),
+        render.Box(height = 2),
+        render.Padding(pad = (3, 0, 0, 0), child = render.Text(hint, font = FONT, color = hint_color)),
+    ])
+
+def event_day(e, now, tz):
+    return local(max(e["start"], now.unix), tz).format("2006-01-02")
+
+def day_name(e, now, tz):
+    """TODAY, TOMORROW, or the weekday of the day event `e` falls on (from now)."""
+    day = event_day(e, now, tz)
+    if day == now.format("2006-01-02"):
+        return "TODAY"
     if day == local(day_start(now, tz, 1), tz).format("2006-01-02"):
         return "TOMORROW"
-    return None
+    return local(max(e["start"], now.unix), tz).format("Monday").upper()
 
-def render_agenda(events, now, tz, settings, stale):
-    today = now.format("2006-01-02")
+def list_label(e, header_day, now, tz, clock):
+    if event_day(e, now, tz) != header_day:
+        return local(e["start"], tz).format("Mon").upper()
+    if e["all_day"]:
+        return "ALL"
+    if e["start"] <= now.unix:
+        return "NOW"
+    return local(e["start"], tz).format(clock)
+
+def view_next_three(events, now, tz, clock):
+    header_day = event_day(events[0], now, tz)
     rows = []
-    last_day = today
-    remaining_today = 0
-    first = True
-    for e in events:
-        # An in-progress event belongs to today even if it started earlier.
-        day = local(max(e["start"], now.unix), tz).format("2006-01-02")
-        if day == today:
-            remaining_today += 1
-        if len(rows) >= AGENDA_ROWS:
-            continue
-        if day != last_day:
-            if len(rows) >= AGENDA_ROWS - 1:
-                rows.append(None)  # no room for a divider plus its event
-                continue
-            rows.append(divider_row(local(max(e["start"], now.unix), tz), now, tz))
-            last_day = day
-        rows.append(event_row(e, now, tz, settings["clock"], first))
-        first = False
-    rows = [r for r in rows if r != None]
-
-    header_right = ("%d LEFT" % remaining_today) if remaining_today else "DONE"
-    header = render.Row(
-        expanded = True,
-        main_align = "space_between",
-        children = [
-            render.Text(now.format("Mon Jan 2").upper(), font = FONT, color = WHITE),
-            render.Text(header_right, font = FONT, color = GRAY),
-        ],
-    )
-
-    if not rows:
-        body = [
-            render.Box(height = 6),
-            render.Row(
-                expanded = True,
-                main_align = "center",
-                children = [render.Text("ALL CLEAR", font = FONT, color = "#22c55e")],
-            ),
-        ]
-    else:
-        body = rows
-
-    return render.Root(
-        delay = 100,
-        child = render.Stack(children = [
-            render.Column(children = [render.Box(height = 1), header, render.Box(height = 1)] + body),
-        ] + stale_dot(stale)),
-    )
-
-def divider_row(t, now, tz):
-    label = day_label(t.format("2006-01-02"), now, tz) or t.format("Mon Jan 2").upper()
-    return render.Row(
-        cross_align = "center",
-        children = [
-            render.Text(label, font = FONT, color = GRAY),
+    for e in events[:3]:
+        label = list_label(e, header_day, now, tz, clock)
+        rows.append(render.Row(children = [
+            render.Box(width = 1, height = 6),
+            render.Box(width = 2, height = 6, color = e["color"]),
             render.Box(width = 2, height = 6),
-            render.Box(width = max(1, 64 - text_w(label) - 2), height = 1, color = DIM),
-        ],
-    )
-
-def event_row(e, now, tz, clock, first):
-    label = time_label(e, now, tz, clock)
-    title = clean(e["title"])
-    if first and text_w(title) > TITLE_W:
-        title_child = render.Marquee(
-            width = TITLE_W,
-            offset_start = 2,
-            offset_end = 2,
-            child = render.Text(title, font = FONT, color = WHITE),
-        )
-    else:
-        title_child = render.Text(fit(title, TITLE_W), font = FONT, color = WHITE)
-    return render.Row(
-        children = [
             render.Text(label, font = FONT, color = e["color"]),
             render.Box(width = TIME_W - text_w(label) + 2, height = 6),
-            title_child,
-        ],
+            render.Text(fit(clean(e["title"]), 64 - 7 - TIME_W - 2), font = FONT, color = WHITE),
+        ]))
+        rows.append(render.Box(height = 2))
+    return render.Column(children = [
+        render.Box(height = 1),
+        render.Row(children = [
+            render.Box(width = 1, height = 7),
+            mini_icon(),
+            render.Box(width = 3, height = 7),
+            render.Padding(pad = (0, 1, 0, 0), child = render.Text(day_name(events[0], now, tz), font = FONT, color = WHITE)),
+        ]),
+        render.Box(height = 1),
+    ] + rows)
+
+def hold(view):
+    return render.Animation(children = [view for _ in range(HOLD_FRAMES)])
+
+def render_home(events, now, tz, settings, stale):
+    clock = settings["clock"]
+    timed_today = [e for e in events if not e["all_day"] and is_today(e, now, tz)]
+    if timed_today:
+        first = view_next_up(timed_today[0], len(timed_today) - 1, now, tz, clock)
+    else:
+        later = [e for e in events if not is_today(e, now, tz)]
+        first = view_done(later[0] if later else None, now, tz, clock)
+    second = view_next_three(events, now, tz, clock) if events else None
+
+    layout = settings["layout"]
+    if layout == "list" and second != None:
+        child = second
+    elif layout == "both" and second != None:
+        child = render.Sequence(children = [hold(first), hold(second)])
+    else:
+        child = first
+    return render.Root(
+        delay = 100,
+        child = render.Stack(children = [child] + stale_dot(stale)),
     )
 
 def countdown_text(ahead):
@@ -449,6 +539,18 @@ def get_schema():
             ],
         ),
         schema.Dropdown(
+            id = "layout",
+            name = "Views",
+            desc = "What to show when no meeting is about to start.",
+            icon = "tableColumns",
+            default = "both",
+            options = [
+                schema.Option(display = "Next up, then next three", value = "both"),
+                schema.Option(display = "Next up only", value = "nextup"),
+                schema.Option(display = "Next three only", value = "list"),
+            ],
+        ),
+        schema.Dropdown(
             id = "warn_minutes",
             name = "Heads-up",
             desc = "Switch to a countdown this long before an event.",
@@ -525,6 +627,17 @@ def mock_events(preset, now, tz):
             ev("Mom's birthday", midnight, 24 * 60, 3, all_day = True),
             ev("Standup", t + 30 * 60, 15, 0),
             ev("Gym", tomorrow + 7 * 3600, 60, 2),
+        ],
+        "nextup": [
+            ev("1:1 with Jordan", t + 25 * 60, 30, 0),
+            ev("Lunch with Sam", t + 3 * 3600, 60, 1),
+            ev("Quarterly planning", t + 5 * 3600, 60, 0),
+            ev("Dentist", tomorrow + 9 * 3600, 60, 1),
+        ],
+        "done": [
+            ev("Standup", tomorrow + 9 * 3600 + 30 * 60, 15, 0),
+            ev("Gym", tomorrow + 17 * 3600, 60, 2),
+            ev("Dinner with Alex", tomorrow + 19 * 3600, 90, 3),
         ],
         "headsup": [
             ev("Design review: calendar app", t + 8 * 60 + 10, 30, 0),

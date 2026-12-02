@@ -6,7 +6,9 @@ as your next meeting gets close:
 
 | Stage | When (defaults) | What you see |
 |---|---|---|
-| Agenda | otherwise | date header + up to 4 rows: time in the calendar's color, title, `TOMORROW` divider |
+| Next up | otherwise, if something's left today | calendar icon with today's date, then the next meeting with a countdown in its calendar's color (NOW / ENDS when one is running) |
+| All done | nothing left today | "All done!" plus the next event coming up |
+| Next three | alternates with the above (setting **Views**) | the next three events: colored bar, time in the calendar's color, title; header names the day |
 | Heads-up | ≤ 10 min before | full-screen `IN 8 MIN`, title, start time, draining bar |
 | Urgent | ≤ 2 min before → 1 min after start | same, flashing (inverted every 0.5 s); `NOW` at start |
 
@@ -62,7 +64,7 @@ pixlet render apps/tbird_calendar/tbird_calendar.star dev_mock=urgent mode=alert
 pixlet serve apps/tbird_calendar/tbird_calendar.star                                                # live config UI
 ```
 
-`dev_mock` presets: `agenda`, `allday`, `headsup`, `urgent`, `now`, `empty`.
+`dev_mock` presets: `nextup`, `agenda` (in a meeting), `done`, `allday`, `headsup`, `urgent`, `now`, `empty`. `layout=nextup|list|both` picks the view.
 Previews of each are in `previews/`.
 
 ## Credits
