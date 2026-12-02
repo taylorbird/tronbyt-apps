@@ -1,0 +1,7 @@
+id: tbird-calendar
+name: tbird-calendar
+summary: Agenda + meeting alerts
+desc: Merges up to four Google (or any iCal) calendars into a color-coded agenda, then switches to a countdown and flashes as your next meeting approaches. Feeds are parsed on the device's server, with no third-party proxy.
+author: Taylor Bird
+fileName: tbird_calendar.star
+packageName: tbirdcalendar

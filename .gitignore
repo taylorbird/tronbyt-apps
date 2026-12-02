@@ -1,0 +1,5 @@
+.starcache/
+docker/.env
+.env
+*.webp
+!previews/*.webp

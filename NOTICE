@@ -1,0 +1,11 @@
+tbird-calendar
+
+The iCalendar parser in tbird_calendar.star is adapted from the "Next Event" app in
+https://github.com/tronbyt/apps (apps/nextevent/next_event.star), licensed
+under the Apache License, Version 2.0:
+https://www.apache.org/licenses/LICENSE-2.0
+
+Modifications: returns every event instance inside a time window rather than
+only the next start; reads DTEND and DURATION for event end times; keeps
+multi-day events that started up to eight days earlier; stops expanding a
+recurrence rule once it passes the window.
