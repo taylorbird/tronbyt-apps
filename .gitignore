@@ -1,6 +1,5 @@
 .starcache/
-docker/.env
 .env
 *.webp
-!previews/*.webp
 !apps/*/*.webp
+!apps/*/previews/*.webp

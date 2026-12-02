@@ -1,5 +1,5 @@
 # tbird-calendar companion: pixlet + curl + jq + one shell loop.
-# Build from the repo root:  docker build -f docker/Dockerfile -t tbirdcalendar .
+# Build from the repo root:  docker build -f apps/tbird_calendar/docker/Dockerfile -t tbirdcalendar .
 FROM debian:bookworm-slim
 
 # Tronbyt's pixlet fork (the one tronbyt-server itself renders with).
@@ -18,7 +18,7 @@ RUN set -eux; \
 
 WORKDIR /app
 COPY apps/tbird_calendar/tbird_calendar.star ./tbird_calendar.star
-COPY docker/companion.sh ./companion.sh
+COPY apps/tbird_calendar/docker/companion.sh ./companion.sh
 
 # Fail the build, not the deploy: the parser self-test, a normal render, and an
 # alert-mode render that must produce a frame.
